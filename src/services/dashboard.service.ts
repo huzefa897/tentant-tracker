@@ -115,6 +115,15 @@ export function parseSummary(value: unknown): DashboardSummary {
   }
 }
 
+// The meter service's checks, but a failure names this response, not the meter readings one.
+function parseLatestReading(value: unknown): RentalPeriodRow['latestReading'] {
+  try {
+    return toMeterPoint(parseMeterPoint(value, 'latestReading', false))
+  } catch {
+    invalid('latestReading')
+  }
+}
+
 export function parseRentalPeriod(value: unknown): RentalPeriodRow {
   const data = record(value, 'rental period')
   const preparation = oneOf(data, 'preparation', PREPARATIONS)
@@ -148,7 +157,7 @@ export function parseRentalPeriod(value: unknown): RentalPeriodRow {
     settlement,
     totalDue,
     outstanding,
-    latestReading: toMeterPoint(parseMeterPoint(data.latestReading, 'latestReading', false)),
+    latestReading: parseLatestReading(data.latestReading),
     actions: data.actions as PeriodAction[],
   }
 }

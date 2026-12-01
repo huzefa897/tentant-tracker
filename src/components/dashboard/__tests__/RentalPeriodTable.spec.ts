@@ -125,4 +125,17 @@ describe('RentalPeriodTable', () => {
     expect(cards[1]!.text()).toContain('Outstanding₹5,750')
     expect(wrapper.get('ul').attributes('aria-label')).toBe('Rental months, oldest due first')
   })
+
+  it('marks a latest reading worked out from units reported', () => {
+    const wrapper = render([
+      makePeriod({ latestReading: { reading: 2985, readOn: '2026-11-01', fromUnits: true } }),
+    ])
+
+    expect(wrapper.get('[data-testid="period-latest-reading"]').text()).toBe(
+      '2,985 1 Nov 2026, from units reported',
+    )
+    expect(wrapper.get('[data-testid="period-card"]').text()).toContain(
+      '2,985 · 1 Nov 2026, from units reported',
+    )
+  })
 })

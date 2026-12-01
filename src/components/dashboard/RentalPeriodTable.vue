@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button'
 import type { RentalPeriodRow } from '@/types/dashboard'
 import { formatINR } from '@/utils/currency'
 import { formatDateValue, formatMonthValue } from '@/utils/date'
-import { formatReading } from '@/utils/electricity'
+import { formatReading, FROM_UNITS_REPORTED } from '@/utils/electricity'
 
 // Months of rent still owed, in the backend's order (oldest due first): one row per tenancy and
 // month, its bill prepared or not. On a laptop one Outstanding column holds what's left to pay
@@ -38,9 +38,13 @@ const rows = computed(() =>
       month,
       ended: period.tenancyStatus === 'ended',
       due: formatDateValue(period.dueDate),
-      // The tenancy's latest meter reading and when it was read; "No meter" without one.
+      // The tenancy's latest meter reading and when it was read (marked when it was worked out
+      // from units reported, so may not match the dial); "No meter" without one.
       reading: period.latestReading ? formatReading(period.latestReading.reading) : null,
-      readOn: period.latestReading ? formatDateValue(period.latestReading.readOn) : null,
+      readOn: period.latestReading
+        ? formatDateValue(period.latestReading.readOn) +
+          (period.latestReading.fromUnits ? `, ${FROM_UNITS_REPORTED}` : '')
+        : null,
       prepared: period.preparation === 'prepared',
       partlyPaid: period.preparation === 'prepared' && period.outstanding !== period.totalDue,
       can: (action: RentalPeriodRow['actions'][number]) => period.actions.includes(action),
