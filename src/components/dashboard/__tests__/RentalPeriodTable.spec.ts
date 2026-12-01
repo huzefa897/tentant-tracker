@@ -14,12 +14,13 @@ const cells = (row: ReturnType<ReturnType<typeof render>['get']>) =>
 
 describe('RentalPeriodTable', () => {
   it('shows a month awaiting its bill as due, with no amount', () => {
-    const wrapper = render([makeUnbilledPeriod()])
+    const wrapper = render([makeUnbilledPeriod({ latestReading: null })])
 
     expect(cells(wrapper.get('[data-testid="period-row"]'))).toEqual([
       'Mohammed Yusuf',
       '301',
       'August 2026',
+      'No meter',
       '20 Sept 2026',
       'Bill not prepared',
       'Overdue 25 days',
@@ -35,6 +36,7 @@ describe('RentalPeriodTable', () => {
       'Shaik Zahid Ali Ended tenancy',
       '202',
       'September 2026',
+      '2,563 31 Aug 2026',
       '11 Oct 2026',
       '₹5,750 of ₹15,750',
       'Overdue 4 days',
@@ -55,6 +57,7 @@ describe('RentalPeriodTable', () => {
       'Tenant',
       'Flat',
       'Month',
+      'Latest reading',
       'Due date',
       'Outstanding',
       'Status',
@@ -109,13 +112,15 @@ describe('RentalPeriodTable', () => {
   })
 
   it('lists the same months as cards on phones', () => {
-    const wrapper = render([makeUnbilledPeriod(), makePeriod()])
+    const wrapper = render([makeUnbilledPeriod({ latestReading: null }), makePeriod()])
     const cards = wrapper.findAll('[data-testid="period-card"]')
 
     expect(cards).toHaveLength(2)
     expect(cards[0]!.text()).toContain('Bill not prepared')
     expect(cards[0]!.text()).toContain('Overdue 25 days')
     expect(cards[0]!.text()).toContain('20 Sept 2026')
+    expect(cards[0]!.text()).toContain('Latest readingNo meter')
+    expect(cards[1]!.text()).toContain('Latest reading2,563 · 31 Aug 2026')
     expect(cards[1]!.text()).toContain('Amount due₹15,750')
     expect(cards[1]!.text()).toContain('Outstanding₹5,750')
     expect(wrapper.get('ul').attributes('aria-label')).toBe('Rental months, oldest due first')
