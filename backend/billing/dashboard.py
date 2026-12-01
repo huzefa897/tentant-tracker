@@ -15,8 +15,8 @@ from decimal import Decimal
 
 from django.db.models import Count, DecimalField, Min, OuterRef, Q, Subquery, Sum, Value
 from django.db.models.functions import Coalesce
-from django.utils import timezone
-from properties.models import Property
+
+from properties.models import Property, Tenancy
 
 from .models import MeterReading, RentalPeriod
 from .periods import DUE_SOON_DAYS
@@ -156,5 +156,5 @@ def latest_reading(row) -> tuple[Decimal, date] | None:
         return None
     if row["newest_reading"] is not None:
         return row["newest_reading"], row["newest_read_on"]
-    recorded_at = row["tenancy__meter_baseline_recorded_at"]
-    return row["tenancy__meter_baseline_reading"], timezone.localdate(recorded_at)
+    tenancy = Tenancy(meter_baseline_recorded_at=row["tenancy__meter_baseline_recorded_at"])
+    return row["tenancy__meter_baseline_reading"], tenancy.meter_baseline_date()

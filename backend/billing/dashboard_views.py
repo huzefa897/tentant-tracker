@@ -9,12 +9,13 @@ scheduled job."""
 import uuid
 
 from django.utils import timezone
-from properties.models import Tenancy, business_date
-from properties.queries import properties_for_user
-from properties.roles import Capability, role_can
 from rest_framework import exceptions, serializers, status, views
 from rest_framework.pagination import PageNumberPagination
 from rest_framework.response import Response
+
+from properties.models import Tenancy, business_date
+from properties.queries import properties_for_user
+from properties.roles import Capability, role_can
 
 from . import dashboard, overdue
 from .models import RentalPeriod

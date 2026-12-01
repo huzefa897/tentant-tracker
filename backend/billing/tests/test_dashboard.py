@@ -11,8 +11,8 @@ from django.test import TestCase
 from django.test.utils import CaptureQueriesContext
 from rest_framework.test import APIClient
 
-from billing.models import PaymentReversal, RentalPeriod, RentEntry
 from billing.meter import record_meter_reading, void_meter_reading
+from billing.models import PaymentReversal, RentalPeriod, RentEntry
 from billing.services import create_rent_entry
 from properties.models import PropertyMembership, Tenancy
 
@@ -34,8 +34,14 @@ def not_owed_url(prop, period):
 
 class DashboardTestCase(TestCase):
     def setUp(self):
-        # Today for the dashboard and for the periods frozen before a due day or timing change.
-        for target in ("billing.dashboard_views.business_date", "billing.periods.business_date"):
+        # Today for the dashboard, for the periods frozen before a due day or timing change, and
+        # for the bills and meter readings tests record.
+        for target in (
+            "billing.dashboard_views.business_date",
+            "billing.periods.business_date",
+            "billing.services.business_date",
+            "billing.meter.business_date",
+        ):
             patcher = mock.patch(target, return_value=TODAY)
             patcher.start()
             self.addCleanup(patcher.stop)
@@ -64,6 +70,19 @@ class DashboardTestCase(TestCase):
         for amount in paid:
             make_payment(entry, self.user, amount)
         return entry
+
+    def track_meter(self, tenancy, reading="2400", recorded=date(2026, 7, 31)):
+        Tenancy.objects.filter(pk=tenancy.pk).update(
+            meter_baseline_reading=Decimal(reading), meter_baseline_recorded_at=recorded_on(recorded)
+        )
+
+    def read(self, tenancy, value, on):
+        return record_meter_reading(
+            tenancy_id=tenancy.pk,
+            actor=self.user,
+            validated_data={"reading": Decimal(value), "read_on": on, "notes": ""},
+            idempotency_key=uuid.uuid4(),
+        ).reading
 
     def void(self, entry):
         RentEntry.objects.filter(pk=entry.pk).update(
@@ -308,24 +327,13 @@ class RentalPeriodsTests(DashboardTestCase):
         self.assertEqual(billed["billId"], str(RentEntry.objects.get(billing_month=SEPTEMBER).pk))
 
     def test_every_month_shows_the_meters_latest_recorded_reading(self):
-        Tenancy.objects.filter(pk=self.zahid.pk).update(
-            meter_baseline_reading=Decimal("2400"),
-            meter_baseline_recorded_at=recorded_on(date(2026, 7, 31)),
-        )
+        self.track_meter(self.zahid)
 
         def latest_readings():
             return {
                 (row["name"], row["periodMonth"]): row["latestReading"]
                 for row in self.periods(timing="all")["results"]
             }
-
-        def read(value, on):
-            return record_meter_reading(
-                tenancy_id=self.zahid.pk,
-                actor=self.user,
-                validated_data={"reading": Decimal(value), "read_on": on, "notes": ""},
-                idempotency_key=uuid.uuid4(),
-            ).reading
 
         # Nothing recorded yet: the starting reading, on the day it was recorded.
         months = latest_readings()
@@ -345,8 +353,8 @@ class RentalPeriodsTests(DashboardTestCase):
             },
             creation_key=uuid.uuid4(),
         )
-        read("2700", date(2026, 9, 30))
-        newest = read("2850", date(2026, 10, 14))
+        self.read(self.zahid, "2700", date(2026, 9, 30))
+        newest = self.read(self.zahid, "2850", date(2026, 10, 14))
         void_meter_reading(
             tenancy_id=self.zahid.pk, reading_id=newest.pk, actor=self.user, reason="Misread"
         )
@@ -430,17 +438,21 @@ class RentalPeriodsTests(DashboardTestCase):
         self.assertEqual((first["count"], len(first["results"])), (41, 20))
         self.assertEqual(len(second["results"]), 20)
 
-    def test_the_query_count_doesnt_grow_with_months_bills_or_payments(self):
+    def test_the_query_count_doesnt_grow_with_months_bills_payments_or_readings(self):
         def queries():
             with CaptureQueriesContext(connection) as captured:
                 self.periods(timing="all")
             return len(captured)
 
         self.track_from(None)
+        self.track_meter(self.zahid)
+        self.track_meter(self.yusuf)
         self.bill(self.zahid, SEPTEMBER, "100.00")
         few = queries()
         for month in range(1, 9):
             self.bill(self.yusuf, date(2026, month, 1), "1.00", "2.00")
+        for day in range(1, 10):
+            self.read(self.zahid, str(2400 + day * 10), date(2026, 10, day))
 
         self.assertEqual(queries(), few)
 
