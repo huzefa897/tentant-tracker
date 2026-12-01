@@ -31,7 +31,7 @@ from datetime import date
 from decimal import Decimal
 
 from django.db import IntegrityError, transaction
-from django.db.models import Q
+from django.db.models import DecimalField, OuterRef, Q, Subquery
 from django.utils import timezone
 
 from properties.models import Tenancy, business_date
@@ -135,6 +135,8 @@ class MeterPoint:
     reading: Decimal
     read_on: date
     reading_id: uuid.UUID | None
+    # Entered as units used: a running total, which may not match the dial.
+    from_units: bool = False
 
 
 @dataclass(frozen=True)
@@ -240,16 +242,61 @@ def last_billed(tenancy: Tenancy) -> MeterPoint | None:
     return MeterPoint(closing.reading, closing.read_on, closing.pk)
 
 
+READING_FIELD = DecimalField(max_digits=10, decimal_places=3)
+LATEST_READING_FIELDS = (
+    "newest_reading_id",
+    "newest_reading",
+    "newest_read_on",
+    "newest_entered_units",
+)
+
+
+def latest_reading_annotations(tenancy_ref: str) -> dict:
+    """The one definition of a tenancy's newest active reading, as annotations on a query whose
+    `tenancy_ref` is the tenancy (LATEST_READING_FIELDS; latest_point reads them). Subqueries,
+    so a list's query count doesn't grow with its rows (the dashboard uses it too)."""
+    newest = (
+        MeterReading.objects.active()
+        .filter(tenancy=OuterRef(tenancy_ref))
+        .order_by("-read_on")
+        .values
+    )
+    return {
+        "newest_reading_id": Subquery(newest("pk")[:1]),
+        "newest_reading": Subquery(newest("reading")[:1], output_field=READING_FIELD),
+        "newest_read_on": Subquery(newest("read_on")[:1]),
+        "newest_entered_units": Subquery(newest("entered_units")[:1], output_field=READING_FIELD),
+    }
+
+
+def latest_point(row: dict, start: MeterPoint | None) -> MeterPoint | None:
+    """What the meter last said, from latest_reading_annotations: the newest active reading,
+    else the baseline (`start`). None when the meter isn't set up."""
+    if start is None:
+        return None
+    if row["newest_reading"] is None:
+        return start
+    return MeterPoint(
+        row["newest_reading"],
+        row["newest_read_on"],
+        row["newest_reading_id"],
+        from_units=row["newest_entered_units"] is not None,
+    )
+
+
 def latest_reading(tenancy: Tenancy) -> MeterPoint | None:
     """What the meter last said: the newest active reading, else the baseline. Units entered
     are added to it. None when the meter isn't set up."""
     start = baseline(tenancy)
     if start is None:
         return None
-    newest = MeterReading.objects.active().filter(tenancy=tenancy).order_by("-read_on").first()
-    if newest is None:
-        return start
-    return MeterPoint(newest.reading, newest.read_on, newest.pk)
+    row = (
+        Tenancy.objects.filter(pk=tenancy.pk)
+        .annotate(**latest_reading_annotations("pk"))
+        .values(*LATEST_READING_FIELDS)
+        .get()
+    )
+    return latest_point(row, start)
 
 
 # The largest reading the column holds (max_digits=10, decimal_places=3).

@@ -607,6 +607,34 @@ class MeterApiTests(MeterTestCase):
         stranger = make_user("stranger")
         self.client.force_authenticate(stranger)
         self.assertEqual(self.client.get(self.url).status_code, 404)
+        self.assertEqual(self.client.get(f"{self.url}latest/").status_code, 404)
+
+    def test_latest_is_the_newest_active_reading_else_the_baseline(self):
+        def latest():
+            response = self.client.get(f"{self.url}latest/")
+            self.assertEqual(response.status_code, 200)
+            return response.json()["latest"]
+
+        self.assertEqual(
+            latest(), {"reading": "2400.000", "readOn": "2026-09-30", "id": None, "fromUnits": False}
+        )
+        october = self.post({"reading": "2563", "readOn": "2026-10-31"}).json()["reading"]
+        self.assertEqual(
+            latest(), {"reading": "2563.000", "readOn": "2026-10-31", "id": october, "fromUnits": False}
+        )
+        november = self.post({"units": "100", "readOn": "2026-11-30"}).json()["reading"]
+        self.assertEqual(
+            latest(), {"reading": "2663.000", "readOn": "2026-11-30", "id": november, "fromUnits": True}
+        )
+        void_meter_reading(
+            tenancy_id=self.tenancy.pk, reading_id=november, actor=self.owner, reason="Misheard"
+        )
+        self.assertEqual(latest()["id"], october)
+
+    def test_latest_is_null_without_a_meter(self):
+        tenancy = make_tenancy(self.property, flat_number="301")
+        response = self.client.get(f"{readings_url(self.property, tenancy)}latest/")
+        self.assertEqual(response.json(), {"latest": None})
 
     def test_changing_a_reading_units_were_added_to_is_a_conflict_listing_them(self):
         october = self.post({"reading": "2563", "readOn": "2026-10-31"}).json()["reading"]

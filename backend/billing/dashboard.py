@@ -15,8 +15,15 @@ from datetime import date, timedelta
 from django.db.models import Count, DecimalField, Min, Q, Sum, Value
 from django.db.models.functions import Coalesce
 
-from properties.models import Property
+from properties.models import Property, Tenancy
 
+from .meter import (
+    LATEST_READING_FIELDS,
+    MeterPoint,
+    baseline,
+    latest_point,
+    latest_reading_annotations,
+)
 from .models import RentalPeriod
 from .periods import DUE_SOON_DAYS
 
@@ -113,7 +120,7 @@ def periods(
         rows = rows.filter(has_bill=preparation == "prepared")
     if month is not None:
         rows = rows.filter(period_month=month)
-    return rows.values(
+    return rows.annotate(**latest_reading_annotations("tenancy")).values(
         "id",
         "tenancy_id",
         "tenancy__name",
@@ -128,4 +135,17 @@ def periods(
         "bill_total",
         "bill_paid",
         "outstanding",
+        *LATEST_READING_FIELDS,
+        "tenancy__meter_baseline_reading",
+        "tenancy__meter_baseline_recorded_at",
     ).order_by("due_date", "tenancy__name", "tenancy__flat_number", "period_month", "id")
+
+
+def latest_reading(row) -> MeterPoint | None:
+    """The tenancy's latest meter reading for a row of periods(): billing/meter.py's one
+    definition (latest_point), from the row's annotations and the tenancy's baseline."""
+    tenancy = Tenancy(
+        meter_baseline_reading=row["tenancy__meter_baseline_reading"],
+        meter_baseline_recorded_at=row["tenancy__meter_baseline_recorded_at"],
+    )
+    return latest_point(row, baseline(tenancy))

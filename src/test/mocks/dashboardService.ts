@@ -36,6 +36,7 @@ export function makePeriod(overrides: Partial<RentalPeriodRow> = {}): RentalPeri
     settlement: 'partially_paid',
     totalDue: 15750,
     outstanding: 5750,
+    latestReading: { reading: 2563, readOn: '2026-08-31' },
     actions: ['view_bill', 'record_payment'],
     ...overrides,
   }

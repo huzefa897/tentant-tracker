@@ -23,6 +23,7 @@ from .meter import (
     baseline,
     correct_meter_reading,
     last_billed,
+    latest_reading,
     meter_readings_with_consumption,
     record_meter_reading,
     void_meter_reading,
@@ -121,6 +122,21 @@ class MeterReadingViewSet(ScopedLookupMixin, viewsets.GenericViewSet):
 
     def list(self, request, *args, **kwargs):
         return Response(readings_response(self.get_tenancy()))
+
+    def latest(self, request, *args, **kwargs):
+        """GET .../meter-readings/latest/: {latest: {reading, readOn, id, fromUnits} | null},
+        what the meter last said (meter.latest_reading: the newest active reading, else the
+        baseline, its id null), without the whole history; null without a meter."""
+        point = latest_reading(self.get_tenancy())
+        if point is None:
+            return Response({"latest": None})
+        return Response(
+            {
+                "latest": meter_point(
+                    point.reading, point.read_on, point.reading_id, point.from_units
+                )
+            }
+        )
 
     def create(self, request, *args, **kwargs):
         tenancy = self.get_tenancy()
