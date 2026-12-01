@@ -2,12 +2,18 @@
 
 import type { MeterPoint, TenantMeter } from '@/types/meterReading'
 
-// The newest active reading, which a new reading must follow. The last billed point (the
-// baseline, if nothing is billed) when there are no readings.
+// The newest active reading, which a new reading must follow, marked fromUnits when it was
+// entered as units used (a running total that may not match the dial). The last billed point
+// (the baseline, if nothing is billed) when there are no readings.
 export function latestReading(meter: TenantMeter): MeterPoint | null {
   const latest = meter.readings.find((reading) => reading.status === 'active')
   if (!latest) return meter.lastBilled
-  return { id: latest.id, reading: latest.reading, readOn: latest.readOn }
+  return {
+    id: latest.id,
+    reading: latest.reading,
+    readOn: latest.readOn,
+    ...(latest.enteredUnits === null ? {} : { fromUnits: true }),
+  }
 }
 
 // The recorded readings a meter bill can close on, newest first: active ones no bill closes on

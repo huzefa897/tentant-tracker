@@ -276,6 +276,20 @@ export const meterReadingService = {
     return parseTenantMeter(data)
   },
 
+  // What the meter last said (the backend's definition: the newest active reading, marked
+  // fromUnits when entered as units, else the baseline), without the history; null without a
+  // meter.
+  async getLatestReading(propertyId: string, tenancyId: string): Promise<MeterPoint | null> {
+    let data: unknown
+    try {
+      data = (await api.get(`${readingsUrl(propertyId, tenancyId)}latest/`)).data
+    } catch (error) {
+      throw toApiError(error)
+    }
+    if (!isRecord(data)) invalid('latest reading')
+    return toMeterPoint(parseMeterPoint(data.latest, 'latest', true))
+  },
+
   // Records a reading. idempotencyKey: one per intended reading, reused by a retry. Errors:
   // 'invalid-request' with fieldErrors (reading/readOn: doesn't fit the others; code
   // 'meter_not_set_up'); 'conflict' with code 'duplicate_reading_day' or 'idempotency_conflict';

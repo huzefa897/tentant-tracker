@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import type { RentalPeriodRow } from '@/types/dashboard'
 import { formatINR } from '@/utils/currency'
 import { formatDateValue, formatMonthValue } from '@/utils/date'
+import { formatReading, FROM_UNITS_REPORTED } from '@/utils/electricity'
 
 // Months of rent still owed, in the backend's order (oldest due first): one row per tenancy and
 // month, its bill prepared or not. On a laptop one Outstanding column holds what's left to pay
@@ -37,6 +38,13 @@ const rows = computed(() =>
       month,
       ended: period.tenancyStatus === 'ended',
       due: formatDateValue(period.dueDate),
+      // The tenancy's latest meter reading and when it was read (marked when it was worked out
+      // from units reported, so may not match the dial); "No meter" without one.
+      reading: period.latestReading ? formatReading(period.latestReading.reading) : null,
+      readOn: period.latestReading
+        ? formatDateValue(period.latestReading.readOn) +
+          (period.latestReading.fromUnits ? `, ${FROM_UNITS_REPORTED}` : '')
+        : null,
       prepared: period.preparation === 'prepared',
       partlyPaid: period.preparation === 'prepared' && period.outstanding !== period.totalDue,
       can: (action: RentalPeriodRow['actions'][number]) => period.actions.includes(action),
@@ -62,6 +70,7 @@ const rows = computed(() =>
             <th scope="col" class="px-4 py-2 font-medium">Tenant</th>
             <th scope="col" class="px-3 py-2 font-medium">Flat</th>
             <th scope="col" class="px-3 py-2 font-medium">Month</th>
+            <th scope="col" class="px-3 py-2 text-right font-medium">Latest reading</th>
             <th scope="col" class="px-3 py-2 font-medium">Due date</th>
             <th scope="col" class="px-3 py-2 text-right font-medium">Outstanding</th>
             <th scope="col" class="px-3 py-2 font-medium">Status</th>
@@ -78,6 +87,18 @@ const rows = computed(() =>
             </th>
             <td class="px-3 py-2 whitespace-nowrap">{{ row.period.flatNumber }}</td>
             <td class="px-3 py-2 whitespace-nowrap">{{ row.month }}</td>
+            <td
+              class="px-3 py-2 text-right whitespace-nowrap tabular-nums"
+              data-testid="period-latest-reading"
+            >
+              <template v-if="row.reading"
+                >{{ row.reading }}{{ ' '
+                }}<span class="block text-sm text-muted-foreground">{{
+                  row.readOn
+                }}</span></template
+              >
+              <span v-else class="text-muted-foreground">No meter</span>
+            </td>
             <td class="px-3 py-2 whitespace-nowrap">{{ row.due }}</td>
             <td
               v-if="row.prepared"
@@ -172,6 +193,11 @@ const rows = computed(() =>
           <div>
             <dt class="text-muted-foreground">Due date</dt>
             <dd>{{ row.due }}</dd>
+          </div>
+          <div class="col-span-2">
+            <dt class="text-muted-foreground">Latest reading</dt>
+            <dd v-if="row.reading" class="tabular-nums">{{ row.reading }} · {{ row.readOn }}</dd>
+            <dd v-else class="text-muted-foreground">No meter</dd>
           </div>
           <template v-if="row.prepared">
             <div>

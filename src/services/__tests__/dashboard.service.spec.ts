@@ -52,6 +52,7 @@ const billedDto = {
   settlement: 'partially_paid',
   totalDue: '15750.00',
   outstandingAmount: '5750.00',
+  latestReading: { reading: '2563.000', readOn: '2026-08-31', fromUnits: false },
   actions: ['view_bill', 'record_payment'],
 }
 
@@ -66,6 +67,7 @@ const unbilledDto = {
   settlement: 'unknown',
   totalDue: null,
   outstandingAmount: null,
+  latestReading: null,
   actions: ['prepare_bill', 'mark_not_owed'],
 }
 
@@ -136,6 +138,7 @@ describe('parseRentalPeriod', () => {
       settlement: 'partially_paid',
       totalDue: 15750,
       outstanding: 5750,
+      latestReading: { reading: 2563, readOn: '2026-08-31', fromUnits: false },
       actions: ['view_bill', 'record_payment'],
     })
   })
@@ -147,6 +150,7 @@ describe('parseRentalPeriod', () => {
       settlement: 'unknown',
       totalDue: null,
       outstanding: null,
+      latestReading: null,
       actions: ['prepare_bill', 'mark_not_owed'],
     })
   })
@@ -161,6 +165,12 @@ describe('parseRentalPeriod', () => {
     ['a known settlement without a bill', { ...unbilledDto, settlement: 'unpaid' }],
     ['an unknown settlement with a bill', { ...billedDto, settlement: 'unknown' }],
     ['a negative days overdue', { ...billedDto, daysOverdue: -1 }],
+    [
+      'a reading that is a number',
+      { ...billedDto, latestReading: { reading: 2563, readOn: '2026-08-31' } },
+    ],
+    ['a reading without its date', { ...billedDto, latestReading: { reading: '2563.000' } }],
+    ['a missing latest reading', { ...billedDto, latestReading: undefined }],
   ])('rejects %s', (_, dto) => {
     expect(() => parseRentalPeriod(dto)).toThrow(ApiError)
   })

@@ -72,4 +72,14 @@ describe('latestReading', () => {
     })
     expect(latestReading(meter([voided]))).toEqual(baseline)
   })
+
+  it('marks a newest reading entered as units used', () => {
+    const units = reading({ id: 'dec', reading: 2985, readOn: '2026-12-01', enteredUnits: 109 })
+    expect(latestReading(meter([units]))).toEqual({
+      id: 'dec',
+      reading: 2985,
+      readOn: '2026-12-01',
+      fromUnits: true,
+    })
+  })
 })

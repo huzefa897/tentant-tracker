@@ -14,6 +14,7 @@ import { useReceiptDownload } from '@/composables/useReceiptDownload'
 import { useRouteTenant } from '@/composables/useRouteTenant'
 import AppLayout from '@/layouts/AppLayout.vue'
 import { useAccessStore } from '@/stores/access'
+import { useMeterReadingStore } from '@/stores/meterReading'
 import { useRentEntryStore } from '@/stores/rentEntry'
 
 // One tenant: their terms, their latest bill, and the way to their bills, a new bill and their
@@ -23,6 +24,7 @@ const props = defineProps<{ tenantId: string }>()
 const router = useRouter()
 const accessStore = useAccessStore()
 const rentEntryStore = useRentEntryStore()
+const meterStore = useMeterReadingStore()
 const {
   tenant,
   status: tenantStatus,
@@ -58,6 +60,29 @@ function retrySummary() {
 }
 
 useAutoRetry(() => (tenant.value ? (summary.value?.status ?? 'idle') : 'idle'), retrySummary)
+
+// The meter's latest reading for Meter, as the backend defines it, loaded afresh each time the
+// page opens (only for a tenant with a meter), without the reading history. Kept shown while it
+// reloads; null while unknown.
+const hasMeter = computed(() => Boolean(tenant.value?.meterBaseline))
+watch(
+  () => (hasMeter.value ? (tenant.value?.id ?? null) : null),
+  (tenantId) => {
+    if (tenantId) meterStore.loadLatest(tenantId)
+  },
+  { immediate: true },
+)
+const latestState = computed(() => meterStore.latestFor(props.tenantId))
+const meterLatest = computed(() => latestState.value.reading)
+// 'idle' (not asked yet) shows as loading: the watch above asks straight away.
+const meterStatus = computed(() =>
+  latestState.value.status === 'idle' ? 'loading' : latestState.value.status,
+)
+
+useAutoRetry(
+  () => (hasMeter.value ? latestState.value.status : 'idle'),
+  () => meterStore.loadLatest(props.tenantId),
+)
 
 // The latest bill's receipt (its most recent payment's), from Django, as a PDF.
 const {
@@ -148,6 +173,8 @@ function goToTenants() {
       class="animate-rise-in"
       :tenant="tenant"
       :entry-count="entryCount"
+      :latest-reading="meterLatest"
+      :meter-status="meterStatus"
       @add-entry="openNewEntry"
       @view-entries="openHistory"
       @view-meter="openMeter"

@@ -20,7 +20,7 @@ from properties.roles import Capability, role_can
 from . import dashboard, overdue
 from .models import RentalPeriod
 from .periods import ensure_property_periods
-from .serializers import BillingMonthField, format_month, money, person_name
+from .serializers import BillingMonthField, format_month, meter_point, money, person_name
 from .services import (
     BillCorrectionNotAllowedError,
     NotOwedConflictError,
@@ -96,6 +96,14 @@ def settlement(row) -> str:
     return "partially_paid"
 
 
+def reading_json(point):
+    """A meter reading as {reading (three decimals), readOn, fromUnits}, or None without a
+    meter. fromUnits: worked out from units reported, so it may not match the dial."""
+    if point is None:
+        return None
+    return meter_point(point.reading, point.read_on, False, point.from_units)
+
+
 class RentalPeriodsView(DashboardView):
     """GET .../dashboard/rental-periods/: one row per month still owed, its bill prepared or
     not, oldest due first. ?timing=due (the default: overdue or due today)|overdue|due_today|
@@ -156,6 +164,7 @@ class RentalPeriodsView(DashboardView):
             "settlement": settlement(row),
             "totalDue": money(row["bill_total"]) if prepared else None,
             "outstandingAmount": money(row["outstanding"]) if prepared else None,
+            "latestReading": reading_json(dashboard.latest_reading(row)),
             "actions": actions,
         }
 

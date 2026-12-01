@@ -25,6 +25,7 @@ vi.mock('@/services/meterReading.service', () => import('@/test/mocks/meterReadi
 const TENANT = 'tenant-001'
 const recordReading = vi.mocked(meterReadingService.recordReading)
 const getMeter = vi.mocked(meterReadingService.getMeter)
+const getLatestReading = vi.mocked(meterReadingService.getLatestReading)
 
 async function signedIn() {
   signInAs()
@@ -84,6 +85,49 @@ describe('useMeterReadingStore', () => {
     release()
     await first
     expect(store.meterFor(TENANT).meter?.lastBilled?.reading).toBe(2400)
+  })
+
+  it('loads a tenant’s latest reading alone, without the meter', async () => {
+    const store = await signedIn()
+    setFakeMeter(TENANT, undefined, [makeReading({ reading: 2563, readOn: '2026-10-31' })])
+    await store.loadLatest(TENANT)
+    expect(store.latestFor(TENANT)).toMatchObject({
+      status: 'ready',
+      reading: { reading: 2563, readOn: '2026-10-31' },
+      error: null,
+    })
+    expect(getMeter).not.toHaveBeenCalled()
+  })
+
+  it('shows a failed latest reading load as an error, never a reading', async () => {
+    const store = await signedIn()
+    await store.loadLatest(TENANT)
+    getLatestReading.mockRejectedValueOnce(new ApiError('unavailable'))
+    await store.loadLatest(TENANT)
+    expect(store.latestFor(TENANT)).toEqual({
+      status: 'error',
+      reading: null,
+      error: METER_LOAD_ERROR_MESSAGE,
+    })
+  })
+
+  it('keeps only the newest latest reading load’s answer, and drops it on reset', async () => {
+    const store = await signedIn()
+    let release!: () => void
+    getLatestReading.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          release = () => resolve(null)
+        }),
+    )
+    const first = store.loadLatest(TENANT)
+    await store.loadLatest(TENANT)
+    release()
+    await first
+    expect(store.latestFor(TENANT).reading?.reading).toBe(2400)
+
+    store.reset()
+    expect(store.latestFor(TENANT).status).toBe('idle')
   })
 
   it('records a reading and shows the meter the backend returns', async () => {
