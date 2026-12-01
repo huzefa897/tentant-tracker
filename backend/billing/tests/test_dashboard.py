@@ -76,11 +76,11 @@ class DashboardTestCase(TestCase):
             meter_baseline_reading=Decimal(reading), meter_baseline_recorded_at=recorded_on(recorded)
         )
 
-    def read(self, tenancy, value, on):
+    def read(self, tenancy, value, on, field="reading"):
         return record_meter_reading(
             tenancy_id=tenancy.pk,
             actor=self.user,
-            validated_data={"reading": Decimal(value), "read_on": on, "notes": ""},
+            validated_data={field: Decimal(value), "read_on": on, "notes": ""},
             idempotency_key=uuid.uuid4(),
         ).reading
 
@@ -338,7 +338,8 @@ class RentalPeriodsTests(DashboardTestCase):
         # Nothing recorded yet: the starting reading, on the day it was recorded.
         months = latest_readings()
         self.assertEqual(
-            months[("Shaik Zahid Ali", "2026-08")], {"reading": "2400.000", "readOn": "2026-07-31"}
+            months[("Shaik Zahid Ali", "2026-08")],
+            {"reading": "2400.000", "readOn": "2026-07-31", "fromUnits": False},
         )
         self.assertIsNone(months[("Mohammed Yusuf", "2026-08")])
 
@@ -360,10 +361,17 @@ class RentalPeriodsTests(DashboardTestCase):
         )
 
         months = latest_readings()
-        latest = {"reading": "2700.000", "readOn": "2026-09-30"}
+        latest = {"reading": "2700.000", "readOn": "2026-09-30", "fromUnits": False}
         self.assertEqual(months[("Shaik Zahid Ali", "2026-08")], latest)
         self.assertEqual(months[("Shaik Zahid Ali", "2026-09")], latest)
         self.assertIsNone(months[("Mohammed Yusuf", "2026-09")])
+
+        # Entered as units used: a running total, so it says so.
+        self.read(self.zahid, "109", date(2026, 10, 14), field="units")
+        self.assertEqual(
+            latest_readings()[("Shaik Zahid Ali", "2026-09")],
+            {"reading": "2809.000", "readOn": "2026-10-14", "fromUnits": True},
+        )
 
     def test_a_bill_prepared_late_keeps_the_months_due_date(self):
         self.periods()

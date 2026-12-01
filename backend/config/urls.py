@@ -44,6 +44,7 @@ payment_receipt = ReceiptViewSet.as_view({"get": "retrieve", "post": "create"})
 payment_reversal = PaymentReversalViewSet.as_view({"post": "create"})
 # Meter readings, through their property and tenancy.
 meter_reading_list = MeterReadingViewSet.as_view({"get": "list", "post": "create"})
+meter_reading_latest = MeterReadingViewSet.as_view({"get": "latest"})
 meter_reading_void = MeterReadingVoidViewSet.as_view({"post": "create"})
 meter_reading_correction = MeterReadingCorrectionViewSet.as_view({"post": "create"})
 
@@ -128,6 +129,11 @@ urlpatterns = [
         "api/v1/properties/<uuid:property_id>/tenancies/<uuid:tenancy_id>/meter-readings/",
         meter_reading_list,
         name="meter-reading-list",
+    ),
+    path(
+        "api/v1/properties/<uuid:property_id>/tenancies/<uuid:tenancy_id>/meter-readings/latest/",
+        meter_reading_latest,
+        name="meter-reading-latest",
     ),
     path(
         "api/v1/properties/<uuid:property_id>/tenancies/<uuid:tenancy_id>/meter-readings/<uuid:reading_id>/void/",
