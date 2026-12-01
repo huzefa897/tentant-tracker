@@ -5,6 +5,7 @@ import { ApiError, isUncertainFailure, RATE_LIMITED_MESSAGE } from '@/services/a
 import { meterReadingService } from '@/services/meterReading.service'
 import { useAccessStore } from '@/stores/access'
 import type {
+  MeterPoint,
   MeterReadingCorrectionInput,
   MeterReadingInput,
   TenantMeter,
@@ -19,6 +20,14 @@ export type MeterLoadStatus = 'idle' | 'loading' | 'ready' | 'error'
 export interface MeterState {
   status: MeterLoadStatus
   meter: TenantMeter | null
+  error: string | null
+}
+
+// One tenant's latest reading alone (the tenant page), as the backend last returned it: null
+// while unknown, or when the meter isn't set up. A failed load is an error, never a reading.
+export interface LatestReadingState {
+  status: MeterLoadStatus
+  reading: MeterPoint | null
   error: string | null
 }
 
@@ -154,6 +163,8 @@ function validInput(input: { reading?: number; units?: number; readOn: string })
 export const useMeterReadingStore = defineStore('meterReading', () => {
   const accessStore = useAccessStore()
   const meters = ref<Record<string, MeterState>>({})
+  const latests = ref<Record<string, LatestReadingState>>({})
+  const latestSeq = new Map<string, number>()
 
   // Responses are discarded once reset() runs (another property, or logout), and a load once a
   // newer load or a write for that tenant starts.
@@ -213,6 +224,37 @@ export const useMeterReadingStore = defineStore('meterReading', () => {
       meters.value = {
         ...meters.value,
         [tenantId]: { status: 'error', meter: null, error: meterLoadErrorMessage(err) },
+      }
+    }
+  }
+
+  function latestFor(tenantId: string): LatestReadingState {
+    return latests.value[tenantId] ?? { status: 'idle', reading: null, error: null }
+  }
+
+  // The tenant's latest reading, without the history. Also Retry. Keeps the reading shown
+  // while it reloads; a failure drops it.
+  async function loadLatest(tenantId: string) {
+    const propertyId = accessStore.selectedPropertyId
+    if (!propertyId) return
+    const gen = generation
+    const seq = (latestSeq.get(tenantId) ?? 0) + 1
+    latestSeq.set(tenantId, seq)
+    const current = latestFor(tenantId)
+    latests.value = {
+      ...latests.value,
+      [tenantId]: { status: 'loading', reading: current.reading, error: null },
+    }
+    const stale = () => gen !== generation || latestSeq.get(tenantId) !== seq
+    try {
+      const reading = await meterReadingService.getLatestReading(propertyId, tenantId)
+      if (stale()) return
+      latests.value = { ...latests.value, [tenantId]: { status: 'ready', reading, error: null } }
+    } catch (err) {
+      if (stale()) return
+      latests.value = {
+        ...latests.value,
+        [tenantId]: { status: 'error', reading: null, error: meterLoadErrorMessage(err) },
       }
     }
   }
@@ -319,6 +361,8 @@ export const useMeterReadingStore = defineStore('meterReading', () => {
     recordKeys.clear()
     correctionKeys.clear()
     meters.value = {}
+    latestSeq.clear()
+    latests.value = {}
   }
 
   watch(
@@ -333,6 +377,9 @@ export const useMeterReadingStore = defineStore('meterReading', () => {
     meters,
     meterFor,
     loadMeter,
+    latests,
+    latestFor,
+    loadLatest,
     forgetMeter,
     recordReading,
     voidReading,

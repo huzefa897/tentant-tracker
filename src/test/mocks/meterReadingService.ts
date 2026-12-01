@@ -26,6 +26,7 @@ const keys = new Map<string, string>() // idempotency key → reading id
 
 export const meterReadingService = {
   getMeter: vi.fn(),
+  getLatestReading: vi.fn(),
   recordReading: vi.fn(),
   voidReading: vi.fn(),
   correctReading: vi.fn(),
@@ -154,6 +155,24 @@ export function resetMeterReadingService() {
   meterReadingService.getMeter
     .mockReset()
     .mockImplementation(async (_propertyId: string, tenantId: string) => snapshot(tenantId))
+  // Like the API: the newest active reading (fromUnits when entered as units), else the
+  // baseline; null without a meter.
+  meterReadingService.getLatestReading
+    .mockReset()
+    .mockImplementation(async (_propertyId: string, tenantId: string) => {
+      const meter = fakeMeters.meters[tenantId]
+      if (!meter) return null
+      const newest = [...meter.readings]
+        .filter((reading) => reading.status === 'active')
+        .sort((a, b) => b.readOn.localeCompare(a.readOn))[0]
+      if (!newest) return { id: null, ...meter.baseline }
+      return {
+        id: newest.id,
+        reading: newest.reading,
+        readOn: newest.readOn,
+        fromUnits: newest.enteredUnits !== null,
+      }
+    })
   meterReadingService.recordReading
     .mockReset()
     .mockImplementation(

@@ -9,7 +9,7 @@ import type { MeterPoint } from '@/types/meterReading'
 import type { Tenant } from '@/types/tenant'
 import { formatINR } from '@/utils/currency'
 import { formatDateValue, formatOrdinal } from '@/utils/date'
-import { formatReading } from '@/utils/electricity'
+import { formatReading, FROM_UNITS_REPORTED } from '@/utils/electricity'
 import { formatIndianPhoneNumberNational } from '@/utils/phone'
 
 const props = defineProps<{
@@ -57,7 +57,9 @@ const meter = computed(() => {
     return {
       state: 'ready' as const,
       value: formatReading(props.latestReading.reading),
-      note: `Latest reading, ${formatDateValue(props.latestReading.readOn)}`,
+      note:
+        `Latest reading, ${formatDateValue(props.latestReading.readOn)}` +
+        (props.latestReading.fromUnits ? `, ${FROM_UNITS_REPORTED}` : ''),
     }
   }
   if (props.meterStatus === 'error') return { state: 'error' as const, value: 'Couldn’t load' }

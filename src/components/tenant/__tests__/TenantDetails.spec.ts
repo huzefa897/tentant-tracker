@@ -62,6 +62,18 @@ describe('TenantDetails', () => {
     expect(wrapper.emitted('viewMeter')).toHaveLength(1)
   })
 
+  it('marks a latest reading worked out from units reported', () => {
+    const wrapper = mount(TenantDetails, {
+      props: {
+        tenant: metered,
+        latestReading: { reading: 2985, readOn: '2026-11-01', fromUnits: true },
+        meterStatus: 'ready',
+      },
+    })
+
+    expect(details(wrapper).Meter).toBe('2,985 Latest reading, 1 Nov 2026, from units reported')
+  })
+
   it('holds the reading’s place while it loads', () => {
     const wrapper = mount(TenantDetails, {
       props: { tenant: metered, latestReading: null, meterStatus: 'loading' },

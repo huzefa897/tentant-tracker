@@ -237,6 +237,30 @@ describe('meterReadingService', () => {
     expect(meter.lastBilled?.reading).toBe(2563)
   })
 
+  it('gets the latest reading alone, marked when entered as units', async () => {
+    const get = vi.spyOn(api, 'get').mockResolvedValue({
+      data: {
+        latest: { reading: '2985.000', readOn: '2026-11-01', id: READING_ID, fromUnits: true },
+      },
+    })
+    expect(await meterReadingService.getLatestReading(PROPERTY_ID, TENANCY_ID)).toEqual({
+      id: READING_ID,
+      reading: 2985,
+      readOn: '2026-11-01',
+      fromUnits: true,
+    })
+    expect(get).toHaveBeenCalledWith(`${URL}latest/`)
+  })
+
+  it('gets no latest reading without a meter, and refuses a malformed one', async () => {
+    vi.spyOn(api, 'get').mockResolvedValueOnce({ data: { latest: null } })
+    expect(await meterReadingService.getLatestReading(PROPERTY_ID, TENANCY_ID)).toBeNull()
+    vi.spyOn(api, 'get').mockResolvedValueOnce({ data: { latest: { reading: 2985 } } })
+    await expect(meterReadingService.getLatestReading(PROPERTY_ID, TENANCY_ID)).rejects.toThrow(
+      ApiError,
+    )
+  })
+
   it('records a reading with its idempotency key', async () => {
     const post = vi
       .spyOn(api, 'post')

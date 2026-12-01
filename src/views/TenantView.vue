@@ -16,7 +16,6 @@ import AppLayout from '@/layouts/AppLayout.vue'
 import { useAccessStore } from '@/stores/access'
 import { useMeterReadingStore } from '@/stores/meterReading'
 import { useRentEntryStore } from '@/stores/rentEntry'
-import { latestReading } from '@/utils/meterBilling'
 
 // One tenant: their terms, their latest bill, and the way to their bills, a new bill and their
 // meter. Opened from Tenants, the dashboard's search or a link.
@@ -62,29 +61,27 @@ function retrySummary() {
 
 useAutoRetry(() => (tenant.value ? (summary.value?.status ?? 'idle') : 'idle'), retrySummary)
 
-// The meter's latest reading for Meter, loaded afresh each time the page opens (only for a
-// tenant with a meter). Kept shown while it reloads; null while unknown.
+// The meter's latest reading for Meter, as the backend defines it, loaded afresh each time the
+// page opens (only for a tenant with a meter), without the reading history. Kept shown while it
+// reloads; null while unknown.
 const hasMeter = computed(() => Boolean(tenant.value?.meterBaseline))
 watch(
   () => (hasMeter.value ? (tenant.value?.id ?? null) : null),
   (tenantId) => {
-    if (tenantId) meterStore.loadMeter(tenantId)
+    if (tenantId) meterStore.loadLatest(tenantId)
   },
   { immediate: true },
 )
-const meterState = computed(() => meterStore.meterFor(props.tenantId))
-const meterLatest = computed(() => {
-  const meter = meterState.value.meter
-  return meter ? latestReading(meter) : null
-})
+const latestState = computed(() => meterStore.latestFor(props.tenantId))
+const meterLatest = computed(() => latestState.value.reading)
 // 'idle' (not asked yet) shows as loading: the watch above asks straight away.
 const meterStatus = computed(() =>
-  meterState.value.status === 'idle' ? 'loading' : meterState.value.status,
+  latestState.value.status === 'idle' ? 'loading' : latestState.value.status,
 )
 
 useAutoRetry(
-  () => (hasMeter.value ? meterState.value.status : 'idle'),
-  () => meterStore.loadMeter(props.tenantId),
+  () => (hasMeter.value ? latestState.value.status : 'idle'),
+  () => meterStore.loadLatest(props.tenantId),
 )
 
 // The latest bill's receipt (its most recent payment's), from Django, as a PDF.

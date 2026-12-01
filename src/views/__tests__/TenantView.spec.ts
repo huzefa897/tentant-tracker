@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import router from '@/router'
 import { ApiError } from '@/services/apiError'
 import { receiptService } from '@/services/receipt.service'
+import { meterReadingService } from '@/services/meterReading.service'
 import { rentEntryService } from '@/services/rentEntry.service'
 import { resetAccessService } from '@/test/mocks/accessService'
 import { resetAuthService } from '@/test/mocks/authService'
@@ -106,6 +107,38 @@ describe('TenantView', () => {
       expect(view!.get('[data-testid="tenant-meter"]').text()).toBe(
         'Meter2,985 Latest reading, 1 Nov 2026',
       ),
+    )
+    // Only the latest reading, never the whole history.
+    expect(meterReadingService.getMeter).not.toHaveBeenCalled()
+  })
+
+  it('never loads a meter for a tenant without one', async () => {
+    await openTenant()
+    await flushPromises()
+
+    expect(view!.get('[data-testid="tenant-meter"]').text()).toBe('MeterNot set up')
+    expect(meterReadingService.getLatestReading).not.toHaveBeenCalled()
+  })
+
+  it('says the latest reading couldn’t load, then auto-retries', async () => {
+    vi.useFakeTimers()
+    fakeTenancies.tenants = testTenants.map((tenant) =>
+      tenant.id === 'tenant-002'
+        ? { ...tenant, meterBaseline: { reading: 2400, readOn: '2026-09-01' } }
+        : tenant,
+    )
+    setFakeMeter('tenant-002', undefined, [makeReading({ reading: 2985, readOn: '2026-11-01' })])
+    vi.mocked(meterReadingService.getLatestReading).mockRejectedValueOnce(new ApiError('unknown'))
+    await openTenant('tenant-002')
+    await flushPromises()
+
+    expect(view!.get('[data-testid="tenant-meter"] [role="alert"]').text()).toBe('Couldn’t load')
+
+    vi.advanceTimersByTime(5000)
+    await flushPromises()
+
+    expect(view!.get('[data-testid="tenant-meter"]').text()).toBe(
+      'Meter2,985 Latest reading, 1 Nov 2026',
     )
   })
 
