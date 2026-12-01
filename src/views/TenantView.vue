@@ -14,7 +14,9 @@ import { useReceiptDownload } from '@/composables/useReceiptDownload'
 import { useRouteTenant } from '@/composables/useRouteTenant'
 import AppLayout from '@/layouts/AppLayout.vue'
 import { useAccessStore } from '@/stores/access'
+import { useMeterReadingStore } from '@/stores/meterReading'
 import { useRentEntryStore } from '@/stores/rentEntry'
+import { latestReading } from '@/utils/meterBilling'
 
 // One tenant: their terms, their latest bill, and the way to their bills, a new bill and their
 // meter. Opened from Tenants, the dashboard's search or a link.
@@ -23,6 +25,7 @@ const props = defineProps<{ tenantId: string }>()
 const router = useRouter()
 const accessStore = useAccessStore()
 const rentEntryStore = useRentEntryStore()
+const meterStore = useMeterReadingStore()
 const {
   tenant,
   status: tenantStatus,
@@ -58,6 +61,28 @@ function retrySummary() {
 }
 
 useAutoRetry(() => (tenant.value ? (summary.value?.status ?? 'idle') : 'idle'), retrySummary)
+
+// The meter's latest reading for Meter, loaded afresh each time the page opens (only for a
+// tenant with a meter). Kept shown while it reloads; null while unknown.
+const hasMeter = computed(() => Boolean(tenant.value?.meterBaseline))
+watch(
+  () => (hasMeter.value ? (tenant.value?.id ?? null) : null),
+  (tenantId) => {
+    if (tenantId) meterStore.loadMeter(tenantId)
+  },
+  { immediate: true },
+)
+const meterState = computed(() => meterStore.meterFor(props.tenantId))
+const meterLatest = computed(() => {
+  const meter = meterState.value.meter
+  return meter ? latestReading(meter) : null
+})
+const meterError = computed(() => meterState.value.status === 'error')
+
+useAutoRetry(
+  () => (hasMeter.value ? meterState.value.status : 'idle'),
+  () => meterStore.loadMeter(props.tenantId),
+)
 
 // The latest bill's receipt (its most recent payment's), from Django, as a PDF.
 const {
@@ -148,6 +173,8 @@ function goToTenants() {
       class="animate-rise-in"
       :tenant="tenant"
       :entry-count="entryCount"
+      :latest-reading="meterLatest"
+      :meter-error="meterError"
       @add-entry="openNewEntry"
       @view-entries="openHistory"
       @view-meter="openMeter"

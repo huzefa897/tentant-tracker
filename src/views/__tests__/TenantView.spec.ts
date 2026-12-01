@@ -7,6 +7,11 @@ import { receiptService } from '@/services/receipt.service'
 import { rentEntryService } from '@/services/rentEntry.service'
 import { resetAccessService } from '@/test/mocks/accessService'
 import { resetAuthService } from '@/test/mocks/authService'
+import {
+  makeReading,
+  resetMeterReadingService,
+  setFakeMeter,
+} from '@/test/mocks/meterReadingService'
 import { fakeReceipts } from '@/test/mocks/receiptService'
 import { addFakePayment, fakeEntries, resetRentEntryService } from '@/test/mocks/rentEntryService'
 import { fakeTenancies, resetTenantService, testTenants } from '@/test/mocks/tenantService'
@@ -19,6 +24,7 @@ vi.mock('@/services/tenant.service', () => import('@/test/mocks/tenantService'))
 vi.mock('@/services/rentEntry.service', () => import('@/test/mocks/rentEntryService'))
 vi.mock('@/services/payment.service', () => import('@/test/mocks/paymentService'))
 vi.mock('@/services/receipt.service', () => import('@/test/mocks/receiptService'))
+vi.mock('@/services/meterReading.service', () => import('@/test/mocks/meterReadingService'))
 vi.mock('@/utils/receiptDownload', () => ({ downloadReceiptPdf: vi.fn() }))
 
 let view: VueWrapper | undefined
@@ -45,6 +51,7 @@ beforeEach(() => {
   resetAuthService()
   resetAccessService()
   resetRentEntryService()
+  resetMeterReadingService()
 })
 
 afterEach(() => {
@@ -68,6 +75,7 @@ describe('TenantView', () => {
         ? { ...tenant, meterBaseline: { reading: 2400, readOn: '2026-09-01' } }
         : tenant,
     )
+    setFakeMeter('tenant-002')
     await openTenant('tenant-002')
 
     await button('New bill').trigger('click')
@@ -83,6 +91,22 @@ describe('TenantView', () => {
     await openTenant('tenant-002')
     await button('Meter readings').trigger('click')
     await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('meter-readings'))
+  })
+
+  it('shows the meter’s latest reading under Meter, not the starting one', async () => {
+    fakeTenancies.tenants = testTenants.map((tenant) =>
+      tenant.id === 'tenant-002'
+        ? { ...tenant, meterBaseline: { reading: 2400, readOn: '2026-09-01' } }
+        : tenant,
+    )
+    setFakeMeter('tenant-002', undefined, [makeReading({ reading: 2985, readOn: '2026-11-01' })])
+    await openTenant('tenant-002')
+
+    await vi.waitFor(() =>
+      expect(view!.get('[data-testid="tenant-meter"]').text()).toBe(
+        'Meter2,985 Latest reading, 1 Nov 2026',
+      ),
+    )
   })
 
   it('shows Tenant not found for an unknown tenant, with the way to Tenants', async () => {

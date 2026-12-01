@@ -46,17 +46,35 @@ describe('TenantDetails', () => {
     })
   })
 
-  it('shows where a set-up meter starts, and offers its readings', async () => {
+  const metered: Tenant = { ...tenant, meterBaseline: { reading: 2804, readOn: '2026-09-01' } }
+
+  it('shows the meter’s latest reading, not where it started, and offers its readings', async () => {
     const wrapper = mount(TenantDetails, {
-      props: { tenant: { ...tenant, meterBaseline: { reading: 2804, readOn: '2026-09-01' } } },
+      props: { tenant: metered, latestReading: { reading: 2985, readOn: '2026-11-01' } },
     })
 
-    expect(details(wrapper).Meter).toBe('From 2,804')
+    expect(details(wrapper).Meter).toBe('2,985 Latest reading, 1 Nov 2026')
+    expect(wrapper.text()).not.toContain('2,804')
     await wrapper
       .findAll('button')
       .find((b) => b.text() === 'Meter readings')!
       .trigger('click')
     expect(wrapper.emitted('viewMeter')).toHaveLength(1)
+  })
+
+  it('holds the reading’s place while it loads', () => {
+    const wrapper = mount(TenantDetails, { props: { tenant: metered, latestReading: null } })
+
+    expect(details(wrapper).Meter).toBe('Loading the latest reading…')
+    expect(wrapper.get('[data-testid="tenant-meter"]').text()).not.toContain('2,804')
+  })
+
+  it('says the reading couldn’t load rather than showing an older one', () => {
+    const wrapper = mount(TenantDetails, {
+      props: { tenant: metered, latestReading: null, meterError: true },
+    })
+
+    expect(details(wrapper).Meter).toBe('Couldn’t load')
   })
 
   it('offers no meter readings while the meter isn’t set up', () => {
