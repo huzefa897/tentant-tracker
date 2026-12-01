@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import { PhClockCounterClockwise, PhGauge, PhPlus, PhUser } from '@phosphor-icons/vue'
 
+import LoadingRegion from '@/components/common/LoadingRegion.vue'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import type { MeterPoint } from '@/types/meterReading'
@@ -15,10 +16,11 @@ const props = defineProps<{
   tenant: Tenant
   // Saved bills for this tenant; null while unknown (not loaded, or loading failed).
   entryCount?: number | null
-  // The meter's newest reading (or the starting one, before any): null while unknown (loading,
-  // or loading failed, which meterError says). Only for a tenant with a meter.
+  // The meter's newest reading (or the starting one, before any), and how loading the meter
+  // went: null while it loads, after a failure, or when the loaded meter has none. Only for a
+  // tenant with a meter.
   latestReading?: MeterPoint | null
-  meterError?: boolean
+  meterStatus?: 'loading' | 'ready' | 'error'
 }>()
 
 const emit = defineEmits<{
@@ -43,14 +45,14 @@ const mobile = computed(() => ({
 
 // The meter's latest reading, never the starting one once there are readings. A failed load
 // says so rather than falling back to an older figure.
+const NOT_SET_UP = {
+  state: 'off' as const,
+  value: 'Not set up',
+  title: 'Set its starting reading in admin',
+}
+
 const meter = computed(() => {
-  if (!props.tenant.meterBaseline) {
-    return {
-      state: 'off' as const,
-      value: 'Not set up',
-      title: 'Set its starting reading in admin',
-    }
-  }
+  if (!props.tenant.meterBaseline) return NOT_SET_UP
   if (props.latestReading) {
     return {
       state: 'ready' as const,
@@ -58,9 +60,10 @@ const meter = computed(() => {
       note: `Latest reading, ${formatDateValue(props.latestReading.readOn)}`,
     }
   }
-  return props.meterError
-    ? { state: 'error' as const, value: 'Couldn’t load' }
-    : { state: 'loading' as const }
+  if (props.meterStatus === 'error') return { state: 'error' as const, value: 'Couldn’t load' }
+  // Loaded, with no reading to show: the meter was turned off since the tenant was loaded.
+  if (props.meterStatus === 'ready') return NOT_SET_UP
+  return { state: 'loading' as const }
 })
 </script>
 
@@ -95,13 +98,20 @@ const meter = computed(() => {
         <div class="min-w-0" data-testid="tenant-meter">
           <dt class="text-sm text-muted-foreground">Meter</dt>
           <dd v-if="meter.state === 'loading'" class="mt-1.5">
-            <span class="sr-only">Loading the latest reading…</span>
-            <Skeleton class="h-4 w-16" aria-hidden="true" />
+            <LoadingRegion label="Loading the latest reading…">
+              <Skeleton class="h-4 w-16" />
+            </LoadingRegion>
+          </dd>
+          <dd
+            v-else-if="meter.state === 'error'"
+            class="mt-0.5 truncate text-muted-foreground"
+            role="alert"
+          >
+            {{ meter.value }}
           </dd>
           <dd
             v-else
             class="mt-0.5 truncate font-semibold tabular-nums"
-            :class="{ 'font-normal text-muted-foreground': meter.state === 'error' }"
             :title="meter.state === 'off' ? meter.title : undefined"
           >
             {{ meter.value }}

@@ -77,7 +77,10 @@ const meterLatest = computed(() => {
   const meter = meterState.value.meter
   return meter ? latestReading(meter) : null
 })
-const meterError = computed(() => meterState.value.status === 'error')
+// 'idle' (not asked yet) shows as loading: the watch above asks straight away.
+const meterStatus = computed(() =>
+  meterState.value.status === 'idle' ? 'loading' : meterState.value.status,
+)
 
 useAutoRetry(
   () => (hasMeter.value ? meterState.value.status : 'idle'),
@@ -174,7 +177,7 @@ function goToTenants() {
       :tenant="tenant"
       :entry-count="entryCount"
       :latest-reading="meterLatest"
-      :meter-error="meterError"
+      :meter-status="meterStatus"
       @add-entry="openNewEntry"
       @view-entries="openHistory"
       @view-meter="openMeter"

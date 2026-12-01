@@ -1,5 +1,6 @@
 import { api, toApiError } from '@/services/api'
 import { ApiError } from '@/services/apiError'
+import { parseMeterPoint, toMeterPoint } from '@/services/meterReading.service'
 import type {
   BillPreparation,
   DashboardSummary,
@@ -24,7 +25,6 @@ import type { TenantStatus } from '@/types/tenant'
 const MONEY = /^\d+\.\d{2}$/
 const DATE = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/
 const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/
-const READING = /^\d+\.\d{3}$/
 const TENANCY_STATUSES: readonly TenantStatus[] = ['upcoming', 'current', 'ended']
 const PAYMENT_TIMINGS: readonly PaymentTiming[] = ['prepaid', 'postpaid']
 const TIMINGS: readonly PeriodTiming[] = ['overdue', 'due_today', 'upcoming']
@@ -115,14 +115,6 @@ export function parseSummary(value: unknown): DashboardSummary {
   }
 }
 
-function parseLatestReading(value: unknown): RentalPeriodRow['latestReading'] {
-  if (value === null) return null
-  const data = record(value, 'latestReading')
-  const reading = data.reading
-  if (typeof reading !== 'string' || !READING.test(reading)) invalid('latestReading')
-  return { reading: Number(reading), readOn: matching(data, 'readOn', DATE) }
-}
-
 export function parseRentalPeriod(value: unknown): RentalPeriodRow {
   const data = record(value, 'rental period')
   const preparation = oneOf(data, 'preparation', PREPARATIONS)
@@ -156,7 +148,7 @@ export function parseRentalPeriod(value: unknown): RentalPeriodRow {
     settlement,
     totalDue,
     outstanding,
-    latestReading: parseLatestReading(data.latestReading),
+    latestReading: toMeterPoint(parseMeterPoint(data.latestReading, 'latestReading', false)),
     actions: data.actions as PeriodAction[],
   }
 }

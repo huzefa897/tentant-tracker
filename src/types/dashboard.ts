@@ -1,3 +1,4 @@
+import type { MeterPoint } from '@/types/meterReading'
 import type { TenantStatus } from '@/types/tenant'
 import type { PaymentTiming } from '@/types/rentEntry'
 
@@ -55,7 +56,7 @@ export interface RentalPeriodRow {
   outstanding: number | null
   // The tenancy's latest meter reading: the newest one recorded, else the starting reading
   // before any is. The same on every month of the tenancy. null for a tenancy without a meter.
-  latestReading: { reading: number; readOn: string } | null
+  latestReading: MeterPoint | null
   actions: PeriodAction[]
 }
 

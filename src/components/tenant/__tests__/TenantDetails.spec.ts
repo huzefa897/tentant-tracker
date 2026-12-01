@@ -63,18 +63,30 @@ describe('TenantDetails', () => {
   })
 
   it('holds the reading’s place while it loads', () => {
-    const wrapper = mount(TenantDetails, { props: { tenant: metered, latestReading: null } })
+    const wrapper = mount(TenantDetails, {
+      props: { tenant: metered, latestReading: null, meterStatus: 'loading' },
+    })
 
     expect(details(wrapper).Meter).toBe('Loading the latest reading…')
+    expect(wrapper.find('[data-testid="tenant-meter"] [role="status"]').exists()).toBe(true)
     expect(wrapper.get('[data-testid="tenant-meter"]').text()).not.toContain('2,804')
   })
 
   it('says the reading couldn’t load rather than showing an older one', () => {
     const wrapper = mount(TenantDetails, {
-      props: { tenant: metered, latestReading: null, meterError: true },
+      props: { tenant: metered, latestReading: null, meterStatus: 'error' },
     })
 
     expect(details(wrapper).Meter).toBe('Couldn’t load')
+    expect(wrapper.get('[data-testid="tenant-meter"] [role="alert"]').text()).toBe('Couldn’t load')
+  })
+
+  it('says the meter isn’t set up when it loads with no reading, rather than loading forever', () => {
+    const wrapper = mount(TenantDetails, {
+      props: { tenant: metered, latestReading: null, meterStatus: 'ready' },
+    })
+
+    expect(details(wrapper).Meter).toBe('Not set up')
   })
 
   it('offers no meter readings while the meter isn’t set up', () => {
