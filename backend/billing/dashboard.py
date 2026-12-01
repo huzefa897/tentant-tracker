@@ -11,19 +11,21 @@ any paging.
 
 from dataclasses import dataclass
 from datetime import date, timedelta
+from decimal import Decimal
 
-from django.db.models import Count, DecimalField, Min, Q, Sum, Value
+from django.db.models import Count, DecimalField, Min, OuterRef, Q, Subquery, Sum, Value
 from django.db.models.functions import Coalesce
-
+from django.utils import timezone
 from properties.models import Property
 
-from .models import RentalPeriod
+from .models import MeterReading, RentalPeriod
 from .periods import DUE_SOON_DAYS
 
 TIMING_FILTERS = ("due", "overdue", "due_today", "upcoming", "all")
 PREPARATION_FILTERS = ("all", "prepared", "not_prepared")
 
 MONEY = DecimalField(max_digits=12, decimal_places=2)
+READING = DecimalField(max_digits=10, decimal_places=3)
 
 
 @dataclass(frozen=True)
@@ -113,7 +115,7 @@ def periods(
         rows = rows.filter(has_bill=preparation == "prepared")
     if month is not None:
         rows = rows.filter(period_month=month)
-    return rows.values(
+    return with_latest_reading(rows).values(
         "id",
         "tenancy_id",
         "tenancy__name",
@@ -128,4 +130,31 @@ def periods(
         "bill_total",
         "bill_paid",
         "outstanding",
+        "newest_reading",
+        "newest_read_on",
+        "tenancy__meter_baseline_reading",
+        "tenancy__meter_baseline_recorded_at",
     ).order_by("due_date", "tenancy__name", "tenancy__flat_number", "period_month", "id")
+
+
+def with_latest_reading(rows):
+    """Annotates the tenancy's newest active meter reading and its day (latest_reading picks
+    it), as billing/meter.py latest_reading does. Subqueries, so the query count doesn't grow
+    with rows."""
+    newest = MeterReading.objects.active().filter(tenancy=OuterRef("tenancy")).order_by("-read_on")
+    return rows.annotate(
+        newest_reading=Subquery(newest.values("reading")[:1], output_field=READING),
+        newest_read_on=Subquery(newest.values("read_on")[:1]),
+    )
+
+
+def latest_reading(row) -> tuple[Decimal, date] | None:
+    """What the tenancy's meter last said (with_latest_reading), and the day it was read: the
+    newest active reading, else the baseline before any is recorded. None when the meter isn't
+    set up."""
+    if row["tenancy__meter_baseline_reading"] is None:
+        return None
+    if row["newest_reading"] is not None:
+        return row["newest_reading"], row["newest_read_on"]
+    recorded_at = row["tenancy__meter_baseline_recorded_at"]
+    return row["tenancy__meter_baseline_reading"], timezone.localdate(recorded_at)

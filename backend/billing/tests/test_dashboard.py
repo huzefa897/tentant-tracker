@@ -1,7 +1,9 @@
 """The property dashboard API: rental periods due or overdue, bill or no bill, and the amounts
 known from prepared bills."""
 
+import uuid
 from datetime import date
+from decimal import Decimal
 from unittest import mock
 
 from django.db import connection
@@ -10,9 +12,11 @@ from django.test.utils import CaptureQueriesContext
 from rest_framework.test import APIClient
 
 from billing.models import PaymentReversal, RentalPeriod, RentEntry
+from billing.meter import record_meter_reading, void_meter_reading
+from billing.services import create_rent_entry
 from properties.models import PropertyMembership, Tenancy
 
-from .factories import make_property, make_tenancy, make_user
+from .factories import make_property, make_tenancy, make_user, recorded_on
 from .test_payments_api import entries_url, make_entry, make_payment
 
 TODAY = date(2026, 10, 15)
@@ -291,6 +295,7 @@ class RentalPeriodsTests(DashboardTestCase):
                 "settlement": "unknown",
                 "totalDue": None,
                 "outstandingAmount": None,
+                "latestReading": None,
                 "actions": ["prepare_bill"],
             },
         )
@@ -301,6 +306,56 @@ class RentalPeriodsTests(DashboardTestCase):
         self.assertEqual(billed["daysOverdue"], 4)
         self.assertEqual(billed["actions"], ["view_bill", "record_payment"])
         self.assertEqual(billed["billId"], str(RentEntry.objects.get(billing_month=SEPTEMBER).pk))
+
+    def test_every_month_shows_the_meters_latest_recorded_reading(self):
+        Tenancy.objects.filter(pk=self.zahid.pk).update(
+            meter_baseline_reading=Decimal("2400"),
+            meter_baseline_recorded_at=recorded_on(date(2026, 7, 31)),
+        )
+
+        def latest_readings():
+            return {
+                (row["name"], row["periodMonth"]): row["latestReading"]
+                for row in self.periods(timing="all")["results"]
+            }
+
+        def read(value, on):
+            return record_meter_reading(
+                tenancy_id=self.zahid.pk,
+                actor=self.user,
+                validated_data={"reading": Decimal(value), "read_on": on, "notes": ""},
+                idempotency_key=uuid.uuid4(),
+            ).reading
+
+        # Nothing recorded yet: the starting reading, on the day it was recorded.
+        months = latest_readings()
+        self.assertEqual(
+            months[("Shaik Zahid Ali", "2026-08")], {"reading": "2400.000", "readOn": "2026-07-31"}
+        )
+        self.assertIsNone(months[("Mohammed Yusuf", "2026-08")])
+
+        # Recorded readings, billed or not: the newest active one, on every month alike.
+        create_rent_entry(
+            tenancy=self.zahid,
+            actor=self.user,
+            validated_data={
+                "billing_month": AUGUST,
+                "water_amount": Decimal("0.00"),
+                "closing_reading": {"reading": Decimal("2563"), "read_on": date(2026, 8, 31)},
+            },
+            creation_key=uuid.uuid4(),
+        )
+        read("2700", date(2026, 9, 30))
+        newest = read("2850", date(2026, 10, 14))
+        void_meter_reading(
+            tenancy_id=self.zahid.pk, reading_id=newest.pk, actor=self.user, reason="Misread"
+        )
+
+        months = latest_readings()
+        latest = {"reading": "2700.000", "readOn": "2026-09-30"}
+        self.assertEqual(months[("Shaik Zahid Ali", "2026-08")], latest)
+        self.assertEqual(months[("Shaik Zahid Ali", "2026-09")], latest)
+        self.assertIsNone(months[("Mohammed Yusuf", "2026-09")])
 
     def test_a_bill_prepared_late_keeps_the_months_due_date(self):
         self.periods()

@@ -9,13 +9,12 @@ scheduled job."""
 import uuid
 
 from django.utils import timezone
-from rest_framework import exceptions, serializers, status, views
-from rest_framework.pagination import PageNumberPagination
-from rest_framework.response import Response
-
 from properties.models import Tenancy, business_date
 from properties.queries import properties_for_user
 from properties.roles import Capability, role_can
+from rest_framework import exceptions, serializers, status, views
+from rest_framework.pagination import PageNumberPagination
+from rest_framework.response import Response
 
 from . import dashboard, overdue
 from .models import RentalPeriod
@@ -96,6 +95,14 @@ def settlement(row) -> str:
     return "partially_paid"
 
 
+def reading_json(point):
+    """A meter reading as {reading (three decimals), readOn}, or None without a meter."""
+    if point is None:
+        return None
+    reading, read_on = point
+    return {"reading": f"{reading:.3f}", "readOn": read_on.isoformat()}
+
+
 class RentalPeriodsView(DashboardView):
     """GET .../dashboard/rental-periods/: one row per month still owed, its bill prepared or
     not, oldest due first. ?timing=due (the default: overdue or due today)|overdue|due_today|
@@ -156,6 +163,7 @@ class RentalPeriodsView(DashboardView):
             "settlement": settlement(row),
             "totalDue": money(row["bill_total"]) if prepared else None,
             "outstandingAmount": money(row["outstanding"]) if prepared else None,
+            "latestReading": reading_json(dashboard.latest_reading(row)),
             "actions": actions,
         }
 
